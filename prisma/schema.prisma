@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  inboxAddress  String    @unique
+  inboxSlug     String    @unique
+  createdAt     DateTime  @default(now())
+  onboardedAt   DateTime?
+
+  receipts      Receipt[]
+  subscriptions Subscription[]
+  settings      UserSettings?
+}
+
+model UserSettings {
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  autoConfirmHigh   Boolean @default(false)
+  weekStartsMonday  Boolean @default(true)
+  currency          String  @default("AUD")
+  timezone          String  @default("Australia/Brisbane")
+}
+
+model Receipt {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  messageId       String    @unique
+  fromAddress     String
+  fromName        String?
+  subject         String
+  receivedAt      DateTime
+  rawHtml         String?
+  rawText         String?
+
+  merchantName    String?
+  merchantDomain  String?
+  amount          Float?
+  currency        String    @default("AUD")
+  billingDate     DateTime?
+  nextBillDate    DateTime?
+  cadence         String?
+  planName        String?
+
+  parseStatus     String    @default("pending")
+  parseError      String?
+  confidence      Float     @default(0)
+  parsedData      String?
+
+  subscriptionId  String?
+  subscription    Subscription? @relation(fields: [subscriptionId], references: [id])
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([userId, receivedAt])
+  @@index([fromAddress])
+  @@index([parseStatus])
+}
+
+model Merchant {
+  id              String   @id @default(cuid())
+  canonicalName   String   @unique
+  displayName     String
+  domain          String?  @unique
+  iconUrl         String?
+  category        String?
+
+  knownSenders    String   @default("[]")
+  parsingHints    String?
+
+  subscriptions   Subscription[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Subscription {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  merchantId      String?
+  merchant        Merchant? @relation(fields: [merchantId], references: [id])
+
+  displayName     String
+  planName        String?
+  iconUrl         String?
+
+  cadence         String
+  intervalDays    Int?
+  amount          Float
+  currency        String    @default("AUD")
+
+  lastChargedAt   DateTime?
+  nextExpectedAt  DateTime?
+
+  confidenceScore Float     @default(0)
+  status          String    @default("unconfirmed")
+  source          String    @default("email")
+
+  userOverrides   String?
+
+  receipts        Receipt[]
+  events          SubscriptionEvent[]
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([userId, status])
+  @@index([nextExpectedAt])
+}
+
+model SubscriptionEvent {
+  id              String       @id @default(cuid())
+  subscriptionId  String
+  subscription    Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  type            String
+  payload         String?
+
+  createdAt       DateTime     @default(now())
+}
